@@ -24,7 +24,10 @@ class RNN(nn.Module):
         self.b_y = nn.Parameter(torch.zeros(n_observed))
 
     def forward(
-        self, history: torch.Tensor, future_steps: int = 0
+        self,
+        history: torch.Tensor,
+        future_steps: int = 0,
+        ptf_probability: float = 0.0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Compute in-sample one-step errors and autoregressive forecasts.
 
@@ -49,7 +52,12 @@ class RNN(nn.Module):
             hidden = torch.tanh(self.W_h @ hidden + self.W_x @ previous + self.b_h)
             expected = self.W_y @ hidden + self.b_y
             errors.append(expected - history[i])
-            previous = history[i]
+
+            if self.training and ptf_probability > 0:
+                mask = torch.rand(self.n_observed, device=history.device) < ptf_probability
+                previous = torch.where(mask, expected, history[i])
+            else:
+                previous = history[i]
 
         forecast = []
         for _ in range(future_steps):
